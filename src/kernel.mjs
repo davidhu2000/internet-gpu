@@ -8,9 +8,9 @@ export async function makeTracer(device, shader, capacity) {
     layout: pipeline.getBindGroupLayout(0),
     entries: [params, out].map((buffer, binding) => ({ binding, resource: { buffer } })),
   })
-  return async (x, y, w, h, width, height, first, samples) => {
+  return async (x, y, w, h, width, height, seed, samples) => {
     const bytes = w*h*16
-    device.queue.writeBuffer(params, 0, new Uint32Array([x,y,w,h,width,height,first,samples]))
+    device.queue.writeBuffer(params, 0, new Uint32Array([x,y,w,h,width,height,seed,samples]))
     const encoder = device.createCommandEncoder()
     const pass = encoder.beginComputePass()
     pass.setPipeline(pipeline)

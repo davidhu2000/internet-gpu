@@ -1,9 +1,9 @@
 import { COLS, COMPONENTS, HEIGHT, QUANT, SAMPLES, TILE, WIDTH } from '../shared.mjs'
 import { makeTracer } from './kernel.mjs'
-import wgsl from './totality.wgsl?raw'
-import glsl from './totality.glsl?raw'
+import wgsl from './render.wgsl?raw'
+import glsl from './render.glsl?raw'
 
-type Trace = (x:number,y:number,w:number,h:number,width:number,height:number,first:number,samples:number) => Promise<Float32Array>
+type Trace = (x:number,y:number,w:number,h:number,width:number,height:number,seed:number,samples:number) => Promise<Float32Array>
 let run: Trace
 let backend: string
 
@@ -68,8 +68,8 @@ self.onmessage = async ({data}) => {
       await initialize()
       return postMessage({type:'ready', backend})
     }
-    const {id,key,pass} = data
-    const result = await run(id%COLS*TILE, Math.floor(id/COLS)*TILE,TILE,TILE,WIDTH,HEIGHT,pass*SAMPLES,SAMPLES)
+    const {id,key,seed} = data
+    const result = await run(id%COLS*TILE, Math.floor(id/COLS)*TILE,TILE,TILE,WIDTH,HEIGHT,seed,SAMPLES)
     const payload = new ArrayBuffer(4 + COMPONENTS*2)
     new DataView(payload).setUint32(0,key,true)
     const rgb = new Uint16Array(payload,4)

@@ -6,19 +6,18 @@
     "dev": "node server.mjs",
     "build": "tsc --noEmit && vite build",
     "predev": "node scripts/glsl.mjs",
-    "prebuild": "node scripts/glsl.mjs",
-    "preview:image": "node scripts/preview.mjs 1536 6"
+    "prebuild": "node scripts/glsl.mjs"
   },
   "dependencies": {
     "@fontsource-variable/space-grotesk": "^5.3.1",
     "@fontsource/ibm-plex-mono": "^5.3.2",
+    "pngjs": "^7.0.0",
     "ws": "^8.23.2"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@webgpu/types": "^0.1.74",
     "naga-wasm": "^31.1.0",
-    "pngjs": "^7.0.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "webgpu": "^0.6.2"

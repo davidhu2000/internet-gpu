@@ -1,5 +1,5 @@
 import './style.css'
-import { WIDTH, HEIGHT, TILE, COLS, COUNT, SAMPLES, TOTAL } from '../shared.mjs'
+import { WIDTH, HEIGHT, TILE, COLS, COUNT, SAMPLES, COMPONENTS } from '../shared.mjs'
 
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 const frame = el('#frame')
@@ -12,24 +12,27 @@ const cursor = el('#cursor')
 const tip = el('#tooltip')
 const start = el<HTMLButtonElement>('#start')
 const note = el('#note')
-const dialog = el<HTMLDialogElement>('dialog')
+const dialog = el<HTMLDialogElement>('#about')
+const gallery = el<HTMLDialogElement>('#collection')
 const progress = el<HTMLProgressElement>('progress')
 const fmt = (n:number) => n.toLocaleString('en-US')
-const passes = new Uint8Array(COUNT)
+const pad = (n:number) => String(n).padStart(2,'0')
+const revealed = new Uint8Array(COUNT)
 const mine = new Uint8Array(COUNT)
 const block = ctx.createImageData(TILE,TILE)
-const base = new Image()
-base.src = '/preview.png'
 const browser = browserID()
+const recent: number[] = []
 let socket: WebSocket
 let worker: Worker | undefined
-let complete = false, connected = false
-let backend = '', done = 0, distinct = 0, personal = 0, next = 0
+let connected = false, complete = false
+let backend = '', done = 0, personal = 0, next = 0, countdown = 0
 let currentKey: number | undefined
-const recent: number[] = []
-let selected = -1, active = 0
-let reconnect = 1000
-progress.max = TOTAL
+let selected = -1, active = 0, number = 0, reconnect = 1000
+progress.max = COUNT
+frame.style.setProperty('--tile-w', 100/COLS+'%')
+frame.style.setProperty('--tile-h', TILE/HEIGHT*100+'%')
+canvas.width = mask.width = WIDTH
+canvas.height = mask.height = HEIGHT
 
 function browserID() {
   const id = crypto.randomUUID()
@@ -41,69 +44,63 @@ function browserID() {
   return id
 }
 
-function highlight(id:number) {
-  const x = id % COLS * TILE, y = Math.floor(id / COLS) * TILE
-  overlay.clearRect(x,y,TILE,TILE)
-  if (mine[id]) {
-    overlay.strokeStyle = '#ffba8dc9'
-    overlay.lineWidth = 2
-    overlay.strokeRect(x+1,y+1,TILE-2,TILE-2)
-  } else {
-    overlay.fillStyle = '#090913ce'
-    overlay.fillRect(x,y,TILE,TILE)
-  }
-}
 function inspect(id:number) {
-  const count = passes[id]
-  tip.textContent = 'Tile '+(id+1)+' · '+ (count ? count*SAMPLES+' samples/pixel · '+mine[id]*SAMPLES+' yours' : 'Preview')
+  tip.textContent = 'Tile '+(id+1)+' · '+ (mine[id] ? 'Yours' : revealed[id] ? 'Revealed' : 'Unrevealed')
 }
 
-function receive(bytes: ArrayBuffer) {
+function receive(bytes:ArrayBuffer) {
+  const restoring = bytes.byteLength > COMPONENTS+3
   const data = new Uint8Array(bytes)
-  const id = new DataView(bytes).getUint16(0,true)
-  const x = id % COLS * TILE, y = Math.floor(id / COLS) * TILE
-  done += data[2] - passes[id]
-  personal += data[3] - mine[id]
-  if (data[3] && !mine[id]) distinct++
-  passes[id] = data[2]
-  mine[id] = data[3]
-  for(let i=0,j=4;i<block.data.length;i+=4,j+=3) {
-    block.data[i]=data[j]
-    block.data[i+1]=data[j+1]
-    block.data[i+2]=data[j+2]
-    block.data[i+3]=255
+  const view = new DataView(bytes)
+  for(let offset=0;offset<bytes.byteLength;offset+=COMPONENTS+3) {
+    const id = view.getUint16(offset,true)
+    if (revealed[id]) continue
+    const x = id % COLS * TILE, y = Math.floor(id / COLS) * TILE
+    done++
+    revealed[id] = 1
+    mine[id] = data[offset+2]
+    if (mine[id]) {
+      personal++
+      overlay.clearRect(x,y,TILE,TILE)
+      overlay.strokeRect(x+1,y+1,TILE-2,TILE-2)
+    }
+    for(let i=0,j=offset+3;i<block.data.length;i+=4,j+=3) {
+      block.data[i]=data[j]
+      block.data[i+1]=data[j+1]
+      block.data[i+2]=data[j+2]
+      block.data[i+3]=255
+    }
+    ctx.putImageData(block,x,y)
+    if (selected === id) inspect(id)
+    if (!restoring) {
+      recent.push(performance.now())
+      const pulse = document.createElement('div')
+      pulse.className = 'pulse'
+      pulse.style.left = x / WIDTH * 100 + '%'
+      pulse.style.top = y / HEIGHT * 100 + '%'
+      frame.append(pulse)
+      setTimeout(() => pulse.remove(), 450)
+    }
   }
-  ctx.putImageData(block,x,y)
-  highlight(id)
-  if (selected === id) inspect(id)
-  if (connected) {
-    const now = performance.now()
-    recent.push(now)
-    const pulse = document.createElement('div')
-    pulse.className = 'pulse'
-    pulse.style.left = x / WIDTH * 100 + '%'
-    pulse.style.top = y / HEIGHT * 100 + '%'
-    frame.append(pulse)
-    setTimeout(() => pulse.remove(), 450)
-    stats()
-  }
+  stats()
 }
 
 function stats() {
   const paths = done*TILE*TILE*SAMPLES
   el('#paths').textContent = paths < 1000000 ? fmt(paths) : (paths/1e6).toFixed(2)+'M'
   el('#paths').title = fmt(paths)+' light paths'
-  el('#tiles').textContent = String(distinct)
-  el('#tiles').title = fmt(personal)+' tile passes across '+distinct+' unique tiles'
-  el('#percent').textContent = done === 0 ? '0%' : done===TOTAL ? '100%' : (done/TOTAL*100).toFixed(2)+'%'
-  el('#passes').textContent = fmt(done)+' / '+fmt(TOTAL)+' tile passes'
+  el('#tiles').textContent = fmt(personal)
+  el('#percent').textContent = !done ? '0%' : done===COUNT ? '100%' : (done/COUNT*100).toFixed(2)+'%'
+  el('#passes').textContent = fmt(done)+' / '+fmt(COUNT)+' tiles'
   progress.value = done
-  el('#stage').textContent = !connected ? 'Offline' : done===TOTAL ? 'Complete' : active ? 'Rendering' : done ? 'Paused' : 'Preview'
-  el('#empty').textContent = !mask.hidden && !distinct ? 'Start rendering to light up your tiles.' : 'Waiting for the first live tile.'
-  el('#empty').hidden = (mask.hidden || !!distinct) && (!frame.classList.contains('live') || !!done)
-  if (worker && backend) note.textContent = backend+' · '+fmt(personal)+' passes contributed'
+  el('#stage').textContent = !connected ? 'Offline' : complete ? 'Complete' : active ? 'Rendering' : done ? 'Paused' : 'Waiting'
+  el('#empty').hidden = !connected || complete || (mask.hidden ? !!done : !!personal)
+  el('#prompt').textContent = worker ? 'Tracing light…' : mask.hidden ? 'Reveal the first tile.' : 'No tiles yet.'
+  el('#hint').textContent = worker ? 'Your first piece will appear here.' : mask.hidden ? 'Each device uncovers a piece of the mystery.' : 'Start rendering to light up your pieces.'
+  if (worker && backend) note.textContent = backend+' · '+fmt(personal)+(personal===1?' tile':' tiles')+' contributed'
+  if (!worker && !complete) el('#start span').textContent = personal ? 'Resume rendering' : 'Start rendering'
+  el<HTMLButtonElement>('#save').disabled = !done
 }
-
 function stop(message:string) {
   clearTimeout(next)
   if (worker && socket.readyState === WebSocket.OPEN) socket.send('pause')
@@ -116,6 +113,7 @@ function stop(message:string) {
   start.disabled = !connected || complete
   el('#start span').textContent = complete ? 'Render complete' : personal ? 'Resume rendering' : 'Start rendering'
   note.textContent = message
+  stats()
 }
 function begin() {
   if (!connected || worker || complete) return
@@ -136,40 +134,78 @@ function begin() {
     }
   }
   worker.postMessage('init')
+  stats()
 }
-function finish() {
+
+function reset() {
+  clearInterval(countdown)
+  done = personal = 0
+  selected = -1
+  tip.hidden = true
+  recent.length = 0
+  mine.fill(0)
+  revealed.fill(0)
+  ctx.fillStyle = 'black'
+  ctx.fillRect(0,0,WIDTH,HEIGHT)
+  overlay.fillStyle = '#090913de'
+  overlay.fillRect(0,0,WIDTH,HEIGHT)
+  overlay.strokeStyle = '#ffba8dc9'
+  overlay.lineWidth = 2
+  mask.hidden = true
+  el('#mine').setAttribute('aria-pressed','false')
+  frame.querySelectorAll('.pulse').forEach(p=>p.remove())
+}
+function round(n:number) {
+  reset()
+  number = n
+  complete = false
+  el('#label').textContent = 'Mystery series'
+  el('#name').textContent = 'Mystery #'+pad(n)
+  canvas.setAttribute('aria-label','Mystery image '+n+' in progress')
+  el('#mine').hidden = false
+  stop('Help uncover the mystery.')
+}
+function finish(work:{number:number,title:string,until:number}) {
+  const restored = done!==COUNT || number!==work.number
+  if (restored) reset()
+  number = work.number
   complete = true
-  stop('All 256 samples per pixel are in.')
+  done = COUNT
+  mask.hidden = true
+  el('#mine').hidden = restored
+  el('#label').textContent = 'Revealed · #'+pad(number)
+  el('#name').textContent = work.title
+  canvas.setAttribute('aria-label',work.title)
+  stop('Saved to the gallery.')
+  if (restored) {
+    const image = new Image()
+    image.onload = () => { if (complete && number===work.number) ctx.drawImage(image,0,0) }
+    image.src = '/api/gallery/'+number+'.png'
+  }
+  if (gallery.open) void showGallery()
+  const tick = () => { note.textContent = 'Next mystery in '+Math.max(0,Math.ceil((work.until-Date.now())/1000))+'s' }
+  tick()
+  countdown = window.setInterval(tick,500)
 }
 function connect() {
   socket = new WebSocket(new URL('/render',location.href).href.replace(/^http/,'ws'))
   socket.binaryType = 'arraybuffer'
-  socket.onopen = () => {
-    done = distinct = personal = 0
-    mine.fill(0)
-    passes.fill(0)
-    ctx.clearRect(0,0,WIDTH,HEIGHT)
-    for (let id=0;id<COUNT;id++) highlight(id)
-    socket.send(browser)
-  }
+  socket.onopen = () => socket.send(browser)
   socket.onmessage = ({data}) => {
     if (typeof data !== 'string') return receive(data)
     const msg = JSON.parse(data)
-    if (msg.type === 'ready') {
+    if (msg.type==='round' || msg.type==='complete') {
       connected = true
       reconnect = 1000
       document.body.classList.add('online')
-      complete = msg.complete
-      stats()
-      if (complete) return finish()
-      stop(personal ? 'Your contribution is saved.' : 'Lend your GPU to the shared render.')
-    } else if (msg.type === 'presence') {
+      if (msg.type==='round') round(msg.number)
+      else finish(msg)
+    } else if (msg.type==='presence') {
       active = msg.active
       el('#active').textContent = fmt(active)
       el('#connection').textContent = msg.online+' online'
       stats()
-    } else if (msg.type === 'complete') finish()
-    else if (worker && msg.type === 'job') {
+    } else if (worker && msg.type==='job') {
       cursor.hidden = false
       cursor.style.left = msg.id%COLS*TILE/WIDTH*100+'%'
       cursor.style.top = Math.floor(msg.id/COLS)*TILE/HEIGHT*100+'%'
@@ -182,16 +218,56 @@ function connect() {
   }
   socket.onclose = () => {
     connected = false
+    active = 0
+    clearInterval(countdown)
     document.body.classList.remove('online')
     el('#connection').textContent = 'Reconnecting'
     el('#active').textContent = '—'
-    el('#stage').textContent = 'Offline'
     stop('Waiting for the shared render.')
     setTimeout(connect,reconnect)
     reconnect = Math.min(reconnect*2,15000)
   }
 }
 
+type Work = {number:number,title:string,contributors:number,finished:number,samples:number}
+async function showGallery() {
+  const works = el('#works')
+  if (!gallery.open) gallery.showModal()
+  works.textContent = 'Loading…'
+  try {
+    const response = await fetch('/api/gallery')
+    if (!response.ok) throw Error()
+    const list:Work[] = await response.json()
+    works.textContent = list.length ? '' : 'The first finished image will appear here.'
+    for (const work of list) {
+      const card = document.createElement('section')
+      const src = '/api/gallery/'+work.number+'.png'
+      const img = new Image()
+      img.alt = work.title
+      img.loading = 'lazy'
+      img.src = src
+      const full = document.createElement('a')
+      full.href = src
+      full.target = '_blank'
+      full.rel = 'noopener'
+      full.append(img)
+      const heading = document.createElement('h3')
+      heading.textContent = (work.number ? '#'+pad(work.number) : 'Pilot')+' · '+work.title
+      const sub = document.createElement('small')
+      const date = new Date(work.finished).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})
+      sub.textContent = date+' · '+work.contributors+(work.contributors===1?' contributor':' contributors')+' · '+work.samples+' samples/pixel'
+      const save = document.createElement('a')
+      save.href = src
+      save.download = 'mystery-'+work.number+'.png'
+      save.textContent = 'Save PNG'
+      card.append(full,save,heading,sub)
+      works.append(card)
+    }
+  } catch { works.textContent = 'Gallery unavailable. Try again when connected.' }
+}
+el('#gallery').onclick = showGallery
+el('#dismiss').onclick = () => gallery.close()
+gallery.onclick = event => { if (event.target===gallery) gallery.close() }
 function explain(consent:boolean) {
   el('#title').textContent = consent ? 'Use this device?' : 'One image, many GPUs.'
   el('#explanation').hidden = consent
@@ -210,27 +286,15 @@ start.onclick = () => worker ? stop('Paused. Your contribution is saved.') : exp
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && worker) stop('Paused while you were away.')
 })
-el('#live').onclick = () => {
-  const live = frame.classList.toggle('live')
-  el('#live').setAttribute('aria-pressed',String(live))
-  stats()
-}
 el('#mine').onclick = () => {
   mask.hidden = !mask.hidden
   el('#mine').setAttribute('aria-pressed',String(!mask.hidden))
   stats()
 }
-el('#save').onclick = async () => {
-  const copy = document.createElement('canvas')
-  copy.width = WIDTH
-  copy.height = HEIGHT
-  const c = copy.getContext('2d')!
-  await base.decode()
-  if (!frame.classList.contains('live')) c.drawImage(base,0,0)
-  c.drawImage(canvas,0,0)
+el('#save').onclick = () => {
   const link = document.createElement('a')
-  link.download = 'totality-'+done+'.png'
-  link.href = copy.toDataURL()
+  link.download = 'mystery-'+number+'-'+done+'.png'
+  link.href = complete ? '/api/gallery/'+number+'.png' : canvas.toDataURL()
   link.click()
 }
 el('#expand').hidden = !document.fullscreenEnabled

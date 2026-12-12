@@ -3,4 +3,4 @@ dist/
 .data/
 .env*
 .DS_Store
-src/totality.glsl
+src/render.glsl
