@@ -1,4 +1,3 @@
-import './style.css'
 import { WIDTH, HEIGHT, TILE, COLS, COUNT, SAMPLES, COMPONENTS } from '../shared.mjs'
 
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
@@ -24,7 +23,8 @@ const browser = browserID()
 const recent: number[] = []
 let socket: WebSocket
 let worker: Worker | undefined
-let connected = false, complete = false, restoring = false
+let connected = false, complete = false
+let pendingRound: number | undefined
 let backend = '', done = 0, personal = 0, countdown = 0
 let currentKey: number | undefined
 let selected = -1, active = 0, number = 0, reconnect = 1000
@@ -49,6 +49,12 @@ function inspect(id:number) {
 }
 
 function receive(bytes:ArrayBuffer) {
+  // Restore the round and its saved tiles in the same paint, including on reconnect.
+  const restoring = pendingRound !== undefined
+  if (pendingRound !== undefined) {
+    round(pendingRound)
+    pendingRound = undefined
+  }
   const data = new Uint8Array(bytes)
   const view = new DataView(bytes)
   for(let offset=0;offset<bytes.byteLength;offset+=COMPONENTS+3) {
@@ -81,7 +87,6 @@ function receive(bytes:ArrayBuffer) {
       setTimeout(() => pulse.remove(), 450)
     }
   }
-  restoring = false
   stats()
 }
 
@@ -198,7 +203,8 @@ function connect() {
       connected = true
       reconnect = 1000
       document.body.classList.add('online')
-      restoring = !!msg.restoring
+      pendingRound = msg.restoring ? msg.number : undefined
+      if (pendingRound !== undefined) return
       if (msg.type==='round') round(msg.number)
       else finish(msg)
     } else if (msg.type==='presence') {
