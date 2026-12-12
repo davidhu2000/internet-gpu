@@ -1,5 +1,7 @@
 import { WIDTH, HEIGHT, TILE, COLS, COUNT, SAMPLES, COMPONENTS } from '../shared.mjs'
 
+const api = import.meta.env.VITE_API_ORIGIN || location.origin
+const artwork = (n:number) => api+'/api/gallery/'+n+'.png'
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 const frame = el('#frame')
 const viewer = el('#viewer')
@@ -184,8 +186,9 @@ function finish(work:{number:number,title:string,until:number}) {
   stop('Saved to the gallery.')
   if (restored) {
     const image = new Image()
+    image.crossOrigin = 'anonymous'
     image.onload = () => { if (complete && number===work.number) ctx.drawImage(image,0,0) }
-    image.src = '/api/gallery/'+number+'.png'
+    image.src = artwork(number)
   }
   if (gallery.open) void showGallery()
   const tick = () => { note.textContent = 'Next mystery in '+Math.max(0,Math.ceil((work.until-Date.now())/1000))+'s' }
@@ -193,7 +196,7 @@ function finish(work:{number:number,title:string,until:number}) {
   countdown = window.setInterval(tick,500)
 }
 function connect() {
-  socket = new WebSocket(new URL('/render',location.href).href.replace(/^http/,'ws'))
+  socket = new WebSocket(new URL('/render',api).href.replace(/^http/,'ws'))
   socket.binaryType = 'arraybuffer'
   socket.onopen = () => socket.send(browser)
   socket.onmessage = ({data}) => {
@@ -239,13 +242,13 @@ async function showGallery() {
   if (!gallery.open) gallery.showModal()
   works.textContent = 'Loading…'
   try {
-    const response = await fetch('/api/gallery')
+    const response = await fetch(api+'/api/gallery')
     if (!response.ok) throw Error()
     const list:Work[] = await response.json()
     works.textContent = list.length ? '' : 'The first finished image will appear here.'
     for (const work of list) {
       const card = document.createElement('section')
-      const src = '/api/gallery/'+work.number+'.png'
+      const src = artwork(work.number)
       const img = new Image()
       img.alt = work.title
       img.loading = 'lazy'
@@ -261,7 +264,7 @@ async function showGallery() {
       const date = new Date(work.finished).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})
       sub.textContent = date+' · '+work.contributors+(work.contributors===1?' contributor':' contributors')+' · '+work.samples+' samples/pixel'
       const save = document.createElement('a')
-      save.href = src
+      save.href = src+'?download'
       save.download = 'mystery-'+work.number+'.png'
       save.textContent = 'Save PNG'
       card.append(full,save,heading,sub)
@@ -284,7 +287,7 @@ el('#mine').onclick = () => {
 el('#save').onclick = () => {
   const link = document.createElement('a')
   link.download = 'mystery-'+number+'-'+done+'.png'
-  link.href = complete ? '/api/gallery/'+number+'.png' : canvas.toDataURL()
+  link.href = complete ? artwork(number)+'?download' : canvas.toDataURL()
   link.click()
 }
 el('#expand').hidden = !document.fullscreenEnabled

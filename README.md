@@ -7,7 +7,9 @@ reveals a little more of the picture, and the last one unlocks its title.
 
 Use Node.js 24. Run `npm ci`, then `npm run dev` and open
 [localhost:8794](http://localhost:8794/). Use two browser profiles side by
-side for independent contributions. The server listens only on loopback.
+side for independent contributions. Wrangler runs the same Worker locally
+with an isolated database under `.wrangler/state/`. Restart the command
+after editing the frontend to rebuild the static assets.
 
 - **Start rendering** and **Resume rendering** run the graphics worker in one click.
   The server paces tiles while the tab is in the background. The browser may
@@ -34,15 +36,23 @@ lighting. Subsequent rounds rotate through three procedural scene families,
 using a seed to vary each composition. The browser never loads a finished
 image behind the canvas.
 
-SQLite stores the active seed and all completed tiles under `.data/`. The
-last tile, PNG archive, and removal of the completed round from the live queue
-commit together. Keep this directory across restarts. New
-installations start with an empty gallery.
+One Cloudflare Durable Object coordinates the shared canvas over WebSockets.
+SQLite stores the active round and completed tiles in groups of up to 16.
+The server flushes partial groups after one second. A sudden restart may
+discard the last unflushed group. The PNG archive and removal of the active
+round commit together. Clients must hold a valid lease and submit samples
+within range. The server cannot prove the pixels were computed honestly.
 
-## Scope
+## Deployment
 
-Run `npm run build` for type checking and a production client bundle. The
-live app also needs the Node WebSocket server. This is a local prototype for
-trusted contributors. It checks leases, sizes and ranges but cannot prove
-submitted pixels are correct. Public hosting would need result verification,
-rate limits and a bandwidth budget. No public deployment is configured.
+The frontend lives at [davidhu.io/internet-gpu/](https://davidhu.io/internet-gpu/).
+GitHub Pages publishes the client from `main`. The Pages workflow builds
+with the project base path and sets `VITE_API_ORIGIN` to the Worker origin.
+Only the built client goes to Pages. The opening illustration is bundled
+with the Worker and is also visible to anyone browsing this repository.
+
+To publish the backend, run **Actions → Cloudflare Worker → Run workflow**
+on `main` with **Publish the Worker to Cloudflare** checked. Leaving it
+unchecked runs a dry run. Only the publish step reads the repository
+secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. The Worker uses
+one SQLite-backed Durable Object. No separate database or bucket is required.
