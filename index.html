@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0b0f">
+  <meta name="description" content="One scene rendered together. Lend your browser's GPU to a live, shared path tracer.">
+  <link rel="icon" href="/prism.svg">
+  <title>The Internet’s GPU — Totality</title>
+  <script type="module" src="/src/main.ts"></script>
+</head>
+<body>
+  <header>
+    <h1><img src="/prism.svg" alt="">The Internet’s GPU</h1>
+    <nav>
+      <span id="connection">Connecting</span>
+      <button id="info" aria-label="How it works">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 2.8c-.8.3-1 1-1 2M12 17h.01"/></svg>
+        <span>How it works</span>
+      </button>
+    </nav>
+  </header>
+  <main>
+    <section id="viewer" aria-label="Shared render">
+      <div id="frame">
+        <canvas id="scene" width="1536" height="864" aria-label="Totality, a solar eclipse reflected in a mountain lake"></canvas>
+        <canvas id="mask" width="1536" height="864" hidden></canvas>
+        <div id="cursor" hidden></div>
+      </div>
+      <div class="tools">
+        <button id="live" aria-pressed="false" title="Hide the starting preview and show only contributed pixels">
+          <svg viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>
+          Live only
+        </button>
+        <button id="mine" aria-pressed="false" title="Highlight tiles you contributed to">
+          <svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
+          My tiles
+        </button>
+        <button id="save" title="Save image" aria-label="Save image"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button>
+        <button id="expand" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
+      </div>
+      <div class="caption">
+        <div class="eyebrow"><i></i>Scene 01</div>
+        <h2>Totality</h2>
+      </div>
+      <div class="meta">1536 × 864 <span>/</span> <span id="stage">Preview</span></div>
+      <div id="tooltip" hidden></div>
+      <div id="empty" hidden>Start rendering to light up your tiles.</div>
+    </section>
+    <section class="progress" aria-label="Shared progress">
+      <div class="labels"><h3>Global progress <strong id="percent">0%</strong><span id="speed"></span></h3><div id="passes">0 / 18,432 tile passes</div></div>
+      <progress max="18432" value="0" aria-label="Scene progress"></progress>
+    </section>
+    <section class="controls">
+      <dl>
+        <div><dt><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 9h6v6H9z"/></svg>Rendering now</dt><dd id="active">0</dd></div>
+        <div><dt><svg viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>Paths traced</dt><dd id="paths">0</dd></div>
+        <div><dt><svg viewBox="0 0 24 24"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Your tiles</dt><dd id="tiles">0</dd></div>
+      </dl>
+      <div class="action">
+        <button class="primary" id="start" disabled>
+          <svg viewBox="0 0 24 24" class="play"><path d="M6 4v16l14-8z"/></svg>
+          <svg viewBox="0 0 24 24" class="pause"><path d="M5 5h4v14H5zM15 5h4v14h-4z"/></svg>
+          <span>Start rendering</span>
+        </button>
+        <div id="note" role="status">Lend your GPU to the shared render.</div>
+      </div>
+    </section>
+  </main>
+  <dialog aria-labelledby="title">
+    <article>
+      <button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+      <img src="/prism.svg" alt="">
+      <h2 id="title">One image, many GPUs.</h2>
+      <div id="explanation">
+        <p>Every browser in this room sees the same image. Tiles flash as results arrive. Choose <b>Live only</b> to hide the starting preview. The starting preview was rendered separately. Only live contributions count toward progress.</p>
+        <p>Each device traces eight new light paths per pixel in a 48 × 48 tile. The server combines the results until every pixel has 256 samples.</p>
+        <p>Hover or tap the image to inspect a tile. <b>My tiles</b> highlights every region you’ve helped render in this browser.</p>
+      </div>
+      <div id="consent" hidden>
+        <p>This tab will trace light paths using <b>WebGPU</b> or WebGL 2 and send the pixel values to the shared image.</p>
+        <p>Rendering uses graphics power and can warm up your device or drain your battery. You can pause anytime. Switching tabs stops the work.</p>
+        <p>Only render results and a random browser ID are shared with the local server.</p>
+      </div>
+      <button class="primary" id="confirm">Got it</button>
+    </article>
+  </dialog>
+</body>
+</html>
