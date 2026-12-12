@@ -148,7 +148,8 @@ export class Canvas extends DurableObject {
     p.active = false
   }
 
-  webSocketClose(ws) {
+  webSocketClose(ws,code) {
+    if (code!==1006) ws.close(1000)
     const p = this.peers.get(ws)
     if (!p) return
     this.free(p)
