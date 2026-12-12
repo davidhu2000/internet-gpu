@@ -52,7 +52,7 @@ function openRound() {
 }
 function pauseForReveal(work) {
   reveal = {type:'complete',number:work.number,title:work.title,until:work.finished+intermission}
-  for (const ws of peers()) { ws.active=false; ws.job=null }
+  for (const ws of peers()) { ws.active=false; free(ws) }
   broadcast(reveal)
   presence()
   setTimeout(openRound,Math.max(0,reveal.until-Date.now()))
@@ -61,7 +61,12 @@ const last = latest.get()
 if (last && last.finished+intermission>Date.now()) pauseForReveal(last)
 else openRound()
 
+// Pace work here so throttled browser timers cannot stall a background tab.
+function schedule(ws,delay=65) {
+  ws.timer = setTimeout(()=>assign(ws),delay)
+}
 function free(ws) {
+  clearTimeout(ws.timer)
   if (ws.job) pending.add(ws.job.id)
   ws.job = null
 }
@@ -71,8 +76,8 @@ function stop(ws) {
   presence()
 }
 function assign(ws) {
-  if (ws.job || !ws.active || reveal) return
-  if (!pending.size) return ws.send('{"type":"retry"}')
+  if (!ws.active || ws.job || reveal || ws.readyState !== WebSocket.OPEN) return
+  if (!pending.size) return schedule(ws,500)
   let index = randomInt(pending.size)
   let id
   for (id of pending) if (index--===0) break
@@ -93,7 +98,7 @@ function submit(ws,data) {
   if (!ws.job || data.length!==4+COMPONENTS*2 || ws.job.key!==data.readUInt32LE(0)) return
   if (Date.now() >= ws.job.expires) {
     free(ws)
-    return ws.send('{"type":"retry"}')
+    return schedule(ws)
   }
   const rgb = Buffer.allocUnsafe(COMPONENTS)
   for (let i=0; i<COMPONENTS; i++) {
@@ -116,7 +121,7 @@ function submit(ws,data) {
     else peer.send(packet(tile,peer))
   }
   if (complete) pauseForReveal(latest.get())
-  else ws.send('{"type":"accepted"}')
+  else schedule(ws)
 }
 
 hub.on('connection',ws=>{
@@ -140,8 +145,9 @@ hub.on('connection',ws=>{
     if (reveal) return
     if (binary) return submit(ws,data)
     switch(data.toString()) {
-      case 'start': ws.active=true; presence(); assign(ws); break
-      case 'next': assign(ws); break
+      case 'start':
+        if (!ws.active) { ws.active=true; presence(); assign(ws) }
+        break
       case 'pause': stop(ws); break
     }
   })
@@ -153,7 +159,7 @@ setInterval(()=>{
     ws.ping()
     if (ws.job && ws.job.expires<=Date.now()) {
       free(ws)
-      ws.send('{"type":"retry"}')
+      schedule(ws)
     }
   }
 },15000).unref()

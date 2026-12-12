@@ -24,8 +24,8 @@ const browser = browserID()
 const recent: number[] = []
 let socket: WebSocket
 let worker: Worker | undefined
-let connected = false, complete = false
-let backend = '', done = 0, personal = 0, next = 0, countdown = 0
+let connected = false, complete = false, restoring = false
+let backend = '', done = 0, personal = 0, countdown = 0
 let currentKey: number | undefined
 let selected = -1, active = 0, number = 0, reconnect = 1000
 progress.max = COUNT
@@ -49,7 +49,6 @@ function inspect(id:number) {
 }
 
 function receive(bytes:ArrayBuffer) {
-  const restoring = bytes.byteLength > COMPONENTS+3
   const data = new Uint8Array(bytes)
   const view = new DataView(bytes)
   for(let offset=0;offset<bytes.byteLength;offset+=COMPONENTS+3) {
@@ -82,6 +81,7 @@ function receive(bytes:ArrayBuffer) {
       setTimeout(() => pulse.remove(), 450)
     }
   }
+  restoring = false
   stats()
 }
 
@@ -102,7 +102,6 @@ function stats() {
   el<HTMLButtonElement>('#save').disabled = !done
 }
 function stop(message:string) {
-  clearTimeout(next)
   if (worker && socket.readyState === WebSocket.OPEN) socket.send('pause')
   worker?.terminate()
   worker = undefined
@@ -130,6 +129,7 @@ function begin() {
       socket.send('start')
       stats()
     } else if (data.type === 'result' && new DataView(data.payload).getUint32(0,true) === currentKey) {
+      currentKey = undefined
       socket.send(data.payload)
     }
   }
@@ -163,7 +163,7 @@ function round(n:number) {
   el('#name').textContent = 'Mystery #'+pad(n)
   canvas.setAttribute('aria-label','Mystery image '+n+' in progress')
   el('#mine').hidden = false
-  stop('Help uncover the mystery.')
+  stop('Uses your GPU, even in the background.')
 }
 function finish(work:{number:number,title:string,until:number}) {
   const restored = done!==COUNT || number!==work.number
@@ -198,6 +198,7 @@ function connect() {
       connected = true
       reconnect = 1000
       document.body.classList.add('online')
+      restoring = !!msg.restoring
       if (msg.type==='round') round(msg.number)
       else finish(msg)
     } else if (msg.type==='presence') {
@@ -211,9 +212,6 @@ function connect() {
       cursor.style.top = Math.floor(msg.id/COLS)*TILE/HEIGHT*100+'%'
       currentKey = msg.key
       worker.postMessage(msg)
-    } else if (worker && (msg.type==='accepted'||msg.type==='retry')) {
-      currentKey = undefined
-      next = window.setTimeout(() => { if (worker && connected) socket.send('next') }, msg.type==='retry'?500:65)
     }
   }
   socket.onclose = () => {
@@ -268,24 +266,10 @@ async function showGallery() {
 el('#gallery').onclick = showGallery
 el('#dismiss').onclick = () => gallery.close()
 gallery.onclick = event => { if (event.target===gallery) gallery.close() }
-function explain(consent:boolean) {
-  el('#title').textContent = consent ? 'Use this device?' : 'One image, many GPUs.'
-  el('#explanation').hidden = consent
-  el('#consent').hidden = !consent
-  el('#confirm').textContent = consent ? 'Contribute now' : 'Got it'
-  dialog.showModal()
-}
-el('#info').onclick = () => explain(false)
-el('#close').onclick = () => dialog.close()
-el('#confirm').onclick = () => {
-  dialog.close()
-  if (!el('#consent').hidden) begin()
-}
+el('#info').onclick = () => dialog.showModal()
+el('#close').onclick = el('#dismiss-info').onclick = () => dialog.close()
 dialog.onclick = event => { if (event.target===dialog) dialog.close() }
-start.onclick = () => worker ? stop('Paused. Your contribution is saved.') : explain(true)
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && worker) stop('Paused while you were away.')
-})
+start.onclick = () => worker ? stop('Paused. Your contribution is saved.') : begin()
 el('#mine').onclick = () => {
   mask.hidden = !mask.hidden
   el('#mine').setAttribute('aria-pressed',String(!mask.hidden))

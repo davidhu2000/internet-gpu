@@ -9,8 +9,9 @@ Use Node.js 24. Run `npm ci`, then `npm run dev` and open
 [localhost:8794](http://localhost:8794/). Use two browser profiles side by
 side for independent contributions. The server listens only on loopback.
 
-- **Start rendering** asks for consent before starting a graphics worker.
-  Pausing, hiding the tab, disconnecting or completing the round stops it.
+- **Start rendering** and **Resume rendering** run the graphics worker in one click.
+  The server paces tiles while the tab is in the background. The browser may
+  throttle or suspend hidden tabs. Pause, close the tab or disconnect to stop.
   Spectators can watch without contributing.
 - **My tiles** highlights tiles credited to this browser in the current round.
   The browser ID is random and stored locally. Tabs in one profile share credit.

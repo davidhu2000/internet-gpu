@@ -98,7 +98,7 @@ dl > div + div { padding-left: clamp(20px, 4vw, 75px); border-left: 1px solid #2
 dt { color: var(--soft); gap: 8px; font-size: 14px }
 dt svg { width: 17px; height: 17px }
 dd { font-size: 30px; margin-top: 6px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -.045em }
-.action { width: 255px; text-align: center }
+.action { width: 265px; text-align: center }
 .primary { width: 100%; min-height: 52px; padding: 0 14px; background: var(--accent); color: #20130f; font-size: 17px; font-weight: 700; border-radius: 9px; letter-spacing: -.03em; gap: 10px }
 .primary:enabled:hover { background: #ffb690 }
 #start svg { fill: currentColor; stroke-width: 1.5 }
@@ -112,7 +112,7 @@ article { padding: 32px }
 article h2 { font-size: 27px; margin: 18px 0; letter-spacing: -.05em; font-weight: 600 }
 p { color: #c7c6ce; line-height: 1.55; margin: 14px 0; font-size: 15px }
 #close, #dismiss { position: absolute; top: 18px; right: 18px; width: 36px; height: 36px }
-#confirm { margin-top: 24px }
+#dismiss-info { margin-top: 24px }
 @media(max-width:950px) {
   dl { justify-content: space-between; gap: 14px }
   dl > div + div { padding-left: 0; border: 0 }

@@ -62,7 +62,7 @@
           <svg viewBox="0 0 24 24" class="pause"><path d="M5 5h4v14H5zM15 5h4v14h-4z"/></svg>
           <span>Start rendering</span>
         </button>
-        <div id="note" role="status">Help uncover the mystery.</div>
+        <div id="note" role="status">Uses your GPU, even in the background.</div>
       </div>
     </section>
   </main>
@@ -75,13 +75,10 @@
         <p>Everyone starts with the same black canvas. Each browser reveals a different 16 × 16 tile by tracing 256 light paths per pixel.</p>
         <p>Tap or hover to inspect a tile. <b>My tiles</b> highlights the pieces you contributed from this browser.</p>
         <p>The final tile reveals the title. The finished image joins the gallery, and a fresh mystery starts 15 seconds later.</p>
+        <p>Rendering uses WebGPU or WebGL 2 and can drain your battery. It continues in the background until you pause, close the tab, lose connection or finish the image. Your browser may slow down or suspend hidden tabs.</p>
+        <p>The local server receives your tile results and a random browser ID.</p>
       </div>
-      <div id="consent" hidden>
-        <p>This tab will trace light paths using <b>WebGPU</b> or WebGL 2 and send the pixel values to the shared image.</p>
-        <p>Rendering uses graphics power and can warm up your device or drain your battery. You can pause anytime. Switching tabs or finishing the image stops the work.</p>
-        <p>Only render results and a random browser ID are shared with the local server.</p>
-      </div>
-      <button class="primary" id="confirm">Got it</button>
+      <button class="primary" id="dismiss-info">Got it</button>
     </article>
   </dialog>
   <dialog id="collection" aria-labelledby="gallery-title">
