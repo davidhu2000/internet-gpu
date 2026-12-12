@@ -4,3 +4,6 @@ dist/
 .env*
 .DS_Store
 src/render.glsl
+
+.wrangler/
+.dev.vars*

@@ -1,46 +1,51 @@
-import { DatabaseSync } from 'node:sqlite'
-import { mkdirSync } from 'node:fs'
-import { PNG } from 'pngjs'
-import { WIDTH, HEIGHT, TILE, COLS, SAMPLES } from './shared.mjs'
+import { decode, encode } from 'fast-png'
+import source from './art/01.png'
+import { WIDTH, HEIGHT, TILE, COLS, SAMPLES, PATCH } from './shared.mjs'
 
-mkdirSync('.data',{recursive:true})
-export const db = new DatabaseSync('.data/gallery.db')
-db.exec(`PRAGMA journal_mode=WAL;
-  CREATE TABLE IF NOT EXISTS current (number INTEGER PRIMARY KEY, seed INTEGER);
-  CREATE TABLE IF NOT EXISTS tiles (id INTEGER PRIMARY KEY, guest TEXT NOT NULL, rgb BLOB NOT NULL);
-  CREATE TABLE IF NOT EXISTS gallery (number INTEGER PRIMARY KEY, title TEXT, finished INTEGER, contributors INTEGER, samples INTEGER, image BLOB)`)
-
-function png(tiles) {
-  const image = new PNG({width:WIDTH,height:HEIGHT})
-  for (const {id,rgb} of tiles) {
-    const offset = id%COLS*TILE + Math.floor(id/COLS)*TILE*WIDTH
-    for(let i=0; i<TILE*TILE; i++) {
-      const p = (offset+i%TILE+Math.floor(i/TILE)*WIDTH)*4
-      image.data[p] = rgb[3*i]
-      image.data[p+1] = rgb[3*i+1]
-      image.data[p+2] = rgb[3*i+2]
-      image.data[p+3] = 255
+let print
+export function poster(id) {
+  print ??= decode(source)
+  const {width,height,data,channels} = print
+  const x = Math.floor(id%COLS*TILE*width/WIDTH)
+  const y = Math.floor(Math.floor(id/COLS)*TILE*height/HEIGHT)
+  const patch = new Uint8Array(PATCH*PATCH*4)
+  for (let row=0; row<PATCH && y+row<height; row++) {
+    for (let col=0; col<PATCH && x+col<width; col++) {
+      const start = ((y+row)*width+x+col)*channels
+      patch.set(data.subarray(start,start+3),(row*PATCH+col)*4)
     }
   }
-  return PNG.sync.write(image,{deflateLevel:3})
+  return {width,height,rgba:btoa(String.fromCharCode(...patch))}
 }
 
-export function archive(number,title,tiles) {
-  const finished = Date.now()
-  const contributors = new Set(tiles.map(t=>t.guest)).size
-  db.prepare('INSERT INTO gallery VALUES(?,?,?,?,?,?)').run(number,title,finished,contributors,SAMPLES,png(tiles))
-}
-
-export function gallery(req,res,next) {
-  if (req.url === '/api/gallery') {
-    const works = db.prepare('SELECT number,title,finished,contributors,samples FROM gallery ORDER BY number DESC').all()
-    res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'})
-    return res.end(JSON.stringify(works))
+export function archive(sql,round,tiles) {
+  const data = new Uint8Array(WIDTH*HEIGHT*3)
+  const guests = new Set()
+  for (const {id,rgb,guest} of tiles.values()) {
+    guests.add(guest)
+    const offset = id%COLS*TILE + Math.floor(id/COLS)*TILE*WIDTH
+    for(let y=0; y<TILE; y++) {
+      data.set(rgb.subarray(y*TILE*3,(y+1)*TILE*3),(offset+y*WIDTH)*3)
+    }
   }
-  const match = req.url.match(/^\/api\/gallery\/(\d{1,9})\.png$/)
-  if (!match) return next()
-  const work = db.prepare('SELECT image FROM gallery WHERE number=?').get(Number(match[1]))
-  if (!work) { res.writeHead(404); return res.end() }
-  res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'private, max-age=86400'})
-  res.end(work.image)
+  const image = encode({width:WIDTH,height:HEIGHT,channels:3,data})
+  const title = round.seed===0 ? 'Never Gonna Give You Up' : ['Borealis','Perihelion','Low Tide'][round.seed%3]
+  const finished = Date.now()
+  sql.exec('INSERT INTO gallery VALUES(?,?,?,?,?,?)',round.number,title,finished,guests.size,SAMPLES,image)
+  sql.exec('DELETE FROM chunks; DELETE FROM current')
+  return {number:round.number,title,finished}
+}
+
+export function gallery(sql,url,origin) {
+  const path = url.pathname
+  const headers = {'Access-Control-Allow-Origin':origin, 'Vary':'Origin'}
+  if (path==='/api/gallery') {
+    const works = sql.exec('SELECT number,title,finished,contributors,samples FROM gallery ORDER BY number DESC').toArray()
+    return Response.json(works,{headers:{...headers,'Cache-Control':'no-store'}})
+  }
+  const number = Number(path.split('/').pop().split('.')[0])
+  const [work] = sql.exec('SELECT image FROM gallery WHERE number=?',number).toArray()
+  if (!work) return new Response('Not found',{status:404,headers})
+  return new Response(work.image,{headers:{...headers,'Content-Type':'image/png',
+    'Content-Disposition':(url.searchParams.has('download') ? 'attachment' : 'inline')+'; filename="mystery-'+number+'.png"', 'Cache-Control':'public, max-age=86400'}})
 }

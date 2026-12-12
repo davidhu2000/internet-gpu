@@ -3,14 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node server.mjs",
+    "dev": "npm run build && wrangler dev --assets dist --port 8794",
     "build": "tsc --noEmit && vite build",
-    "predev": "node scripts/glsl.mjs",
-    "prebuild": "node scripts/glsl.mjs"
+    "prebuild": "node scripts/glsl.mjs",
+    "deploy:worker": "wrangler deploy"
   },
   "dependencies": {
-    "pngjs": "^7.0.0",
-    "ws": "^8.23.2"
+    "fast-png": "^8.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
@@ -18,6 +17,7 @@
     "naga-wasm": "^31.1.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
-    "webgpu": "^0.6.2"
+    "webgpu": "^0.6.2",
+    "wrangler": "^4.173.1"
   }
 }

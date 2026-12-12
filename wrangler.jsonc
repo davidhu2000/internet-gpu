@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "internet-gpu",
+  "main": "server.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "rules": [{ "type": "Data", "globs": ["**/*.png"], "fallthrough": true }],
+  "durable_objects": {
+    "bindings": [{ "name": "CANVAS", "class_name": "Canvas" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Canvas"] }]
+}
