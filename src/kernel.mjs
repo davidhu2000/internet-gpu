@@ -1,16 +1,19 @@
+import { BATCH_WORDS } from '../shared.mjs'
+
 export async function makeTracer(device, shader, capacity) {
   const module = device.createShaderModule({code: shader})
   const pipeline = await device.createComputePipelineAsync({ layout: 'auto', compute: {module, entryPoint: 'main'} })
-  const params = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
+  const params = device.createBuffer({ size: BATCH_WORDS*4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
   const out = device.createBuffer({ size: capacity*16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC })
   const read = device.createBuffer({ size: capacity*16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ })
   const group = device.createBindGroup({
     layout: pipeline.getBindGroupLayout(0),
     entries: [params, out].map((buffer, binding) => ({ binding, resource: { buffer } })),
   })
-  return async (x, y, w, h, width, height, seed, samples) => {
+  return async batch => {
+    const [,,w,h] = batch
     const bytes = w*h*16
-    device.queue.writeBuffer(params, 0, new Uint32Array([x,y,w,h,width,height,seed,samples]))
+    device.queue.writeBuffer(params, 0, batch)
     const encoder = device.createCommandEncoder()
     const pass = encoder.beginComputePass()
     pass.setPipeline(pipeline)

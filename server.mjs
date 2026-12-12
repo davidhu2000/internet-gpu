@@ -1,14 +1,16 @@
 import { createServer } from 'node:http'
+import { readFileSync } from 'node:fs'
+import { PNG } from 'pngjs'
 import { randomInt } from 'node:crypto'
 import { WebSocketServer, WebSocket } from 'ws'
 import { createServer as viteServer } from 'vite'
-import { COUNT, COMPONENTS, QUANT, tone } from './shared.mjs'
+import { COUNT, COLS, COMPONENTS, WIDTH, HEIGHT, TILE, PATCH, QUANT, tone } from './shared.mjs'
 import { db, gallery, archive } from './gallery.mjs'
 
 const port = Number(process.env.PORT || 8794)
 const http = createServer()
 const vite = await viteServer({ server: { middlewareMode:true, hmr:false,
-  fs: { deny:['.env','.env.*','**/.git/**','**/.data/**','**/*.{crt,pem}'] }
+  fs: { deny:['.env','.env.*','**/.git/**','**/.data/**','**/art/**','**/server.mjs','**/*.{crt,pem}'] }
 }, appType:'spa' })
 http.on('request',(req,res)=>gallery(req,res,()=>vite.middlewares(req,res)))
 const hub = new WebSocketServer({ noServer:true, maxPayload:COMPONENTS*2+4 })
@@ -20,9 +22,24 @@ http.on('upgrade', (req,socket,head) => {
 })
 
 const save = db.prepare('INSERT INTO tiles VALUES (?,?,?)')
-const latest = db.prepare('SELECT number, title, finished FROM gallery WHERE number>0 ORDER BY number DESC LIMIT 1')
+const latest = db.prepare('SELECT number, title, finished FROM gallery ORDER BY number DESC LIMIT 1')
 const names = ['Borealis', 'Perihelion', 'Low Tide']
 const intermission = 15000
+
+// Only the leased tile's source texels travel to a contributor.
+const print = PNG.sync.read(readFileSync('art/01.png'))
+function poster(id) {
+  const {width,height,data} = print
+  const x = Math.floor(id%COLS*TILE*width/WIDTH)
+  const y = Math.floor(Math.floor(id/COLS)*TILE*height/HEIGHT)
+  const patch = Buffer.alloc(PATCH*PATCH*4)
+  for (let row=0; row<PATCH && y+row<height; row++) {
+    const start = ((y+row)*width+x)*4
+    data.copy(patch,row*PATCH*4,start,start+Math.min(PATCH,width-x)*4)
+  }
+  return {width,height,rgba:patch.toString('base64')}
+}
+
 let round, tiles, pending, reveal
 
 function peers() {
@@ -42,7 +59,7 @@ function openRound() {
   reveal = null
   if (!round) {
     const number = (prior?.number ?? 0)+1
-    const seed = 3*randomInt(1,1000000000)+(number-1)%3
+    const seed = number===1 ? 0 : 3*randomInt(1,1000000000)+(number-2)%3
     db.prepare('INSERT INTO current VALUES(?,?)').run(number,seed)
     round = {number,seed}
   }
@@ -84,7 +101,7 @@ function assign(ws) {
   pending.delete(id)
   const key = randomInt(2**32)
   ws.job = {id,key,expires:Date.now()+30000}
-  ws.send(JSON.stringify({type:'job',id,key,seed:round.seed}))
+  ws.send(JSON.stringify({type:'job',id,key,seed:round.seed,print:round.seed===0 ? poster(id) : undefined}))
 }
 function packet({id,guest,rgb},ws) {
   const data = Buffer.allocUnsafe(COMPONENTS+3)
@@ -94,17 +111,19 @@ function packet({id,guest,rgb},ws) {
   return data
 }
 const lut = Uint8Array.from({length:12*QUANT+1},(_,i)=>tone(i/QUANT))
+const paper = Uint8Array.from(lut,(_,i)=>Math.round(255*Math.min(1,i/QUANT)**(1/2.2)))
 function submit(ws,data) {
   if (!ws.job || data.length!==4+COMPONENTS*2 || ws.job.key!==data.readUInt32LE(0)) return
   if (Date.now() >= ws.job.expires) {
     free(ws)
     return schedule(ws)
   }
+  const colors = round.seed===0 ? paper : lut
   const rgb = Buffer.allocUnsafe(COMPONENTS)
   for (let i=0; i<COMPONENTS; i++) {
     const value = data.readUInt16LE(4+i*2)
     if (value>=lut.length) return ws.close(1008,'Invalid sample')
-    rgb[i] = lut[value]
+    rgb[i] = colors[value]
   }
   const tile = {id:ws.job.id,guest:ws.guest,rgb}
   ws.job = null
@@ -113,7 +132,7 @@ function submit(ws,data) {
   if (complete) db.exec('BEGIN')
   save.run(tile.id,tile.guest,rgb)
   if (complete) {
-    archive(round.number,names[round.seed%3],Array.from(tiles.values()))
+    archive(round.number,round.seed===0 ? 'Never Gonna Give You Up' : names[round.seed%3],Array.from(tiles.values()))
     db.exec('DELETE FROM tiles; DELETE FROM current; COMMIT')
   }
   for (const peer of peers()) {

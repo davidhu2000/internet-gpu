@@ -37,9 +37,9 @@ canvas.height = mask.height = HEIGHT
 function browserID() {
   const id = crypto.randomUUID()
   try {
-    const saved = localStorage.getItem('totality')
+    const saved = localStorage.getItem('internet-gpu-id')
     if (saved && /^[0-9a-f-]{36}$/.test(saved)) return saved
-    localStorage.setItem('totality',id)
+    localStorage.setItem('internet-gpu-id',id)
   } catch { /* Count only this visit if storage is unavailable. */ }
   return id
 }
@@ -256,7 +256,7 @@ async function showGallery() {
       full.rel = 'noopener'
       full.append(img)
       const heading = document.createElement('h3')
-      heading.textContent = (work.number ? '#'+pad(work.number) : 'Pilot')+' · '+work.title
+      heading.textContent = '#'+pad(work.number)+' · '+work.title
       const sub = document.createElement('small')
       const date = new Date(work.finished).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})
       sub.textContent = date+' · '+work.contributors+(work.contributors===1?' contributor':' contributors')+' · '+work.samples+' samples/pixel'

@@ -5,6 +5,8 @@ struct Batch {
   resolution: vec2u,
   seed: u32,
   samples: u32,
+  sourceSize: vec2u,
+  ink: array<vec4u,100>,
 }
 @group(0) @binding(0) var<uniform> batch: Batch;
 @group(0) @binding(1) var<storage, read_write> output: array<vec4f>;
@@ -235,6 +237,20 @@ fn sculpture(direction: vec3f) -> vec3f {
   }
   return vec3f(.005);
 }
+// Orthographic camera looking at a matte print. Integrate the ink coverage
+// over each pixel and bounce off the paper into a two-tone studio sky.
+fn poster(pixel: vec2u, jitter: vec2f) -> vec3f {
+  let scale = vec2f(batch.sourceSize)/vec2f(batch.resolution);
+  let p = (vec2f(pixel)+jitter)*scale;
+  let texel = min(vec2u(p),batch.sourceSize-1u)-batch.origin*batch.sourceSize/batch.resolution;
+  let i = texel.y*20u+texel.x;
+  let ink = batch.ink[i/4u][i%4u];
+  let color = vec3f(vec3u(ink,ink>>8u,ink>>16u)&vec3u(255u))/255.;
+  let bounce = hemisphere(vec3f(0.,0.,1.));
+  let light = mix(vec3f(.86,.91,1.),vec3f(1.14,1.09,1.),.5+.5*bounce.y);
+  return pow(color,vec3f(2.2))*light;
+}
+
 fn trace(direction: vec3f) -> vec3f {
   if (variant()==1u) {return sculpture(direction);}
   return landscape(direction);
@@ -249,6 +265,10 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   for(var s=0u; s<batch.samples; s++) {
     state = hash(index ^ hash(batch.seed+s+371u));
     let jitter = vec2f(random(),random());
+    if (batch.seed==0u) {
+      sum += poster(pixel,jitter);
+      continue;
+    }
     let uv = (vec2f(pixel)+jitter-vec2f(batch.resolution)*.5)/f32(batch.resolution.y);
     let direction = normalize(vec3f(uv.x,.135-uv.y,1.));
     sum += min(trace(direction),vec3f(12.));

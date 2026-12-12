@@ -1,9 +1,9 @@
-import { COLS, COMPONENTS, HEIGHT, QUANT, SAMPLES, TILE, WIDTH } from '../shared.mjs'
+import { BATCH_WORDS, COLS, COMPONENTS, HEIGHT, QUANT, SAMPLES, TILE, WIDTH } from '../shared.mjs'
 import { makeTracer } from './kernel.mjs'
 import wgsl from './render.wgsl?raw'
 import glsl from './render.glsl?raw'
 
-type Trace = (x:number,y:number,w:number,h:number,width:number,height:number,seed:number,samples:number) => Promise<Float32Array>
+type Trace = (batch:Uint32Array) => Promise<Float32Array>
 let run: Trace
 let backend: string
 
@@ -38,8 +38,8 @@ function webGL(): Trace {
   if (gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE) throw Error('Missing float framebuffer')
   gl.bindBufferBase(gl.UNIFORM_BUFFER,0,gl.createBuffer())
   gl.uniformBlockBinding(program,0,0)
-  return async (...args) => {
-    gl.bufferData(gl.UNIFORM_BUFFER,new Uint32Array(args),gl.DYNAMIC_DRAW)
+  return async batch => {
+    gl.bufferData(gl.UNIFORM_BUFFER,batch,gl.DYNAMIC_DRAW)
     gl.drawArrays(gl.TRIANGLES,0,3)
     const pixels = new Float32Array(TILE*TILE*4)
     gl.readPixels(0,0,TILE,TILE,gl.RGBA,gl.FLOAT,pixels)
@@ -68,8 +68,14 @@ self.onmessage = async ({data}) => {
       await initialize()
       return postMessage({type:'ready', backend})
     }
-    const {id,key,seed} = data
-    const result = await run(id%COLS*TILE, Math.floor(id/COLS)*TILE,TILE,TILE,WIDTH,HEIGHT,seed,SAMPLES)
+    const {id,key,seed,print} = data
+    const batch = new Uint32Array(BATCH_WORDS)
+    batch.set([id%COLS*TILE, Math.floor(id/COLS)*TILE,TILE,TILE,WIDTH,HEIGHT,seed,SAMPLES])
+    if (print) {
+      batch.set([print.width,print.height],8)
+      new Uint8Array(batch.buffer,48).set(Uint8Array.from(atob(print.rgba), c=>c.charCodeAt(0)))
+    }
+    const result = await run(batch)
     const payload = new ArrayBuffer(4 + COMPONENTS*2)
     new DataView(payload).setUint32(0,key,true)
     const rgb = new Uint16Array(payload,4)

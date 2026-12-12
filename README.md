@@ -28,16 +28,16 @@ expires after 30 seconds or returns to the pool on pause or disconnect. Each
 and 339,738,624 paths per 1,536 × 864 image. The shader runs through WebGPU
 or a WebGL 2 fragment shader generated from the same source using Naga.
 
-Rounds rotate through three scene families. A new seed varies each composition.
-The browser receives shader instructions and a seed when contributing. There
-is no hidden full image behind the canvas. A determined visitor could still
-reconstruct a scene by running the shader independently.
+The opening mystery uses a printed illustration. The server sends only the
+source pixels for each leased tile. The GPU samples ink coverage and diffuse
+lighting. Subsequent rounds rotate through three procedural scene families,
+using a seed to vary each composition. The browser never loads a finished
+image behind the canvas.
 
 SQLite stores the active seed and all completed tiles under `.data/`. The
 last tile, PNG archive, and removal of the completed round from the live queue
-commit together. Keep this directory across restarts. The optional original
-pilot imports from its local database once all 576 of its 48 × 48 tiles have
-at least one eight-sample pass. New installations start with an empty gallery.
+commit together. Keep this directory across restarts. New
+installations start with an empty gallery.
 
 ## Scope
 
